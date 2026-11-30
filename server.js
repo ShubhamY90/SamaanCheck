@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { extractGemini, transcribeGemini } from './src/gemini.js';
 import { PO } from './src/data.js';
+import { understandCommand, readBill } from './src/assistant.js';
 
 // Only these files are public, so .env and server code are never served.
 const FILES = {
@@ -11,7 +12,8 @@ const FILES = {
   '/styles.css': ['styles.css', 'text/css'],
   '/bills.html': ['bills.html', 'text/html'],
   '/prices.html': ['prices.html', 'text/html'],
-  ...Object.fromEntries(['app', 'fx', 'parse', 'reconcile', 'data', 'record', 'history', 'money', 'export', 'ui', 'bills', 'prices', 'dictate']
+  '/agent.html': ['agent.html', 'text/html'],
+  ...Object.fromEntries(['app', 'fx', 'parse', 'reconcile', 'data', 'record', 'history', 'money', 'export', 'ui', 'bills', 'prices', 'dictate', 'voicebill', 'agent']
     .map((n) => [`/src/${n}.js`, [`src/${n}.js`, 'text/javascript']])),
 };
 
@@ -36,6 +38,15 @@ export function pickProvider(env = process.env) {
   return { name: 'AI model', run: async () => { throw new Error('No Gemini key set'); } };
 }
 
+// The voice agent and bill reading. Without a key the page uses its offline rules.
+export function pickAgent(env = process.env) {
+  const key = geminiKeyFrom(env);
+  return key && {
+    understand: (input) => understandCommand(key, input),
+    readBill: (input) => readBill(key, input),
+  };
+}
+
 function send(res, status, body, type = 'application/json') {
   res.writeHead(status, { 'Content-Type': `${type}; charset=utf-8`, 'Cache-Control': 'no-store' });
   res.end(type === 'application/json' ? JSON.stringify(body) : body);
@@ -50,7 +61,7 @@ async function readJson(req, limit = 10_000) {
   return JSON.parse(body);
 }
 
-export function createApp(provider = pickProvider(), transcribe = pickTranscriber()) {
+export function createApp(provider = pickProvider(), transcribe = pickTranscriber(), agent = pickAgent()) {
   return createServer(async (req, res) => {
     // Rejects other hostnames pointed at this machine, which could spend the API key.
     if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host ?? '')) return send(res, 403, { error: 'Forbidden' });
@@ -96,6 +107,31 @@ export function createApp(provider = pickProvider(), transcribe = pickTranscribe
       } catch (error) {
         console.error(`${provider.name} extraction failed:`, error.message);
         return send(res, 502, { error: `${provider.name} unavailable (see server log)` });
+      }
+    }
+
+    if (req.method === 'POST' && (pathname === '/api/agent' || pathname === '/api/read-bill')) {
+      if (!req.headers['content-type']?.startsWith('application/json')) return send(res, 415, { error: 'Send JSON' });
+      if (!agent) return send(res, 503, { error: 'No Gemini key set' });
+      const reading = pathname === '/api/read-bill';
+      let body;
+      try {
+        body = await readJson(req, reading ? 4_000_000 : 10_000);
+      } catch {
+        return send(res, 400, { error: 'Invalid or too large' });
+      }
+      const names = reading ? body?.names : body?.items;
+      const valid = Array.isArray(names) && names.length <= 50 && names.every((n) => typeof n === 'string' && n.length <= 60)
+        && (reading
+          ? /^(image\/(jpeg|png|webp)|application\/pdf)$/.test(body.mimeType) && /^[A-Za-z0-9+/]+=*$/.test(body.data)
+          : typeof body.utterance === 'string' && body.utterance.trim() && body.utterance.length <= 2000
+            && typeof body.question === 'string' && body.question.length <= 300);
+      if (!valid) return send(res, 400, { error: 'Invalid request' });
+      try {
+        return send(res, 200, await (reading ? agent.readBill(body) : agent.understand(body)));
+      } catch (error) {
+        console.error('Voice agent failed:', error.message);
+        return send(res, 502, { error: 'Gemini unavailable (see server log)' });
       }
     }
 

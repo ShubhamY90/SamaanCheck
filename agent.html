@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Voice agent · SamaanCheck</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <nav class="nav glass no-print">
+    <a class="brand" href="/"><span class="logo" aria-hidden="true"></span>SamaanCheck</a>
+    <div class="pages">
+      <a href="/">Receiving</a>
+      <a href="/agent.html" aria-current="page">Agent</a>
+      <a href="/bills.html">Bills</a>
+      <a href="/prices.html">Prices</a>
+    </div>
+  </nav>
+  <main class="records">
+    <section class="card glass wide no-print">
+      <h1 class="title">Voice agent</h1>
+      <p class="hint">Tap Start once, then just talk. Try: "Create a new bill", then "50 Bosch switches promised, 48 delivered, 120 rupees each", then "save".</p>
+      <div class="row">
+        <button type="button" id="talk">🎙 Start</button>
+        <select id="lang" aria-label="Speech language">
+          <option value="en-IN">Hinglish / English</option>
+          <option value="hi-IN">Hindi</option>
+        </select>
+        <span id="state" role="status"></span>
+      </div>
+      <ol id="chat" class="chat" aria-live="polite"></ol>
+      <form id="typed" class="row">
+        <input id="line" autocomplete="off" placeholder="Or type here" aria-label="Type to the agent">
+        <button class="secondary">Send</button>
+      </form>
+      <p class="hint">You can also say: read it back, take a photo, upload bill, download PDF, cancel, stop. Voice uses your browser's speech service. With a Gemini key, your words and bill photos are sent to Google.</p>
+    </section>
+
+    <section class="card glass wide" id="current" hidden>
+      <div id="sheet"></div>
+      <video id="camera" class="no-print" playsinline muted hidden></video>
+      <div class="row no-print">
+        <label class="btn secondary">Upload their bill<input type="file" id="file" accept="image/*,application/pdf" hidden></label>
+        <button type="button" class="secondary" id="photo">Take photo</button>
+        <button type="button" class="secondary" id="capture" hidden>Capture</button>
+        <button type="button" id="save">Save bill</button>
+        <button type="button" class="secondary" id="pdf">Download PDF</button>
+        <button type="button" class="secondary" id="csv">Download CSV</button>
+        <button type="button" class="secondary" id="print">Print</button>
+      </div>
+    </section>
+
+    <section class="card glass wide no-print">
+      <div class="row between"><h2>Saved voice bills</h2><button type="button" class="secondary" id="all">Download all CSV</button></div>
+      <div id="saved"></div>
+    </section>
+  </main>
+  <script type="module" src="src/agent.js"></script>
+</body>
+</html>

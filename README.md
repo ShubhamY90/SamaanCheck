@@ -40,6 +40,18 @@ Gemini can be busy. The app tries `gemini-3.8-flash`, then `gemini-3.6-flash`, t
 
 **Reset demo** clears the stock, the approval and any payments you entered.
 
+## Voice agent
+
+Open **Agent** (`/agent.html`), tap **Start** once, then talk:
+
+1. "Create a new bill."
+2. "50 Bosch switches promised, 48 delivered, 2 damaged, 120 rupees each." It reads back what it heard and asks for anything missing.
+3. "Save", then "yes".
+4. "Take a photo" and then "capture", or tap **Upload their bill**. It lists where the supplier's bill differs from what you said.
+5. "Download PDF" or "download CSV".
+
+Listening uses the browser's voice recognition, so it needs Chrome or Edge. You can type instead. Choosing a file needs a tap, because browsers don't let a page open the file picker by voice. Understanding free speech and reading bill photos need a Gemini key; without one only fixed phrasing works. Always check numbers on screen: recognition can mishear them. These bills are kept in your browser, separately from the Bills page.
+
 ## Bills, prices and downloads
 
 - **Bills** (`/bills.html`): past bills and the one for your approved shipment, what's paid, what to pay or get back, what to ask the dealer to redeliver, and a message for the dealer that you can speak into, edit, remove, copy or download.
@@ -69,6 +81,7 @@ We haven't measured how accurately any of this understands real warehouse speech
 | `src/record.js` | Microphone recording |
 | `src/reconcile.js` | Ordered vs invoiced vs received, and what goes into stock |
 | `src/app.js` | The page |
+| `src/agent.js`, `src/voicebill.js`, `src/assistant.js` | Voice agent: page, bill logic, model prompts |
 | `src/money.js`, `src/export.js` | Bill calculations and downloads |
 | `src/fx.js` | Animations only |
 | `server.js` | Serves the page and keeps API keys away from the browser |

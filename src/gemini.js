@@ -6,10 +6,10 @@ export const GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.
 const BUSY = new Set([429, 500, 503]);
 const URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 
-export async function extractGemini(apiKey, transcript, items, fetcher = fetch) {
+async function withBackups(attempt) {
   for (const [index, model] of GEMINI_MODELS.entries()) {
     try {
-      return await ask(model, apiKey, transcript, items, fetcher);
+      return await attempt(model);
     } catch (error) {
       const retry = BUSY.has(error.status) || error.name === 'TimeoutError';
       if (!retry || index === GEMINI_MODELS.length - 1) throw error;
@@ -18,35 +18,47 @@ export async function extractGemini(apiKey, transcript, items, fetcher = fetch) 
   }
 }
 
-async function ask(model, apiKey, transcript, items, fetcher) {
-  const products = items.map((i) => `${i.id}: ${i.name}`).join('\n');
-  const response = await fetcher(URL, {
-    method: 'POST',
-    // The key goes in a header so it never shows up in a URL or access log.
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey, 'Api-Revision': '2026-05-20' },
-    body: JSON.stringify({
-      model,
-      store: false,
-      system_instruction: SYSTEM,
-      input: `Purchase order lines:\n${products}\n\nTranscript:\n<transcript>\n${transcript}\n</transcript>`,
-      generation_config: { thinking_level: 'low' },
-      response_format: { type: 'text', mime_type: 'application/json', schema: schema(items) },
-    }),
-    signal: AbortSignal.timeout(20_000),
+/** One structured reply, validated by the caller. */
+export function geminiJson(apiKey, { system, input, schema: shape }, fetcher = fetch) {
+  return withBackups(async (model) => {
+    const response = await fetcher(URL, {
+      method: 'POST',
+      // The key goes in a header so it never shows up in a URL or access log.
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey, 'Api-Revision': '2026-05-20' },
+      body: JSON.stringify({
+        model,
+        store: false,
+        system_instruction: system,
+        input,
+        generation_config: { thinking_level: 'low' },
+        response_format: { type: 'text', mime_type: 'application/json', schema: shape },
+      }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error(`Gemini ${response.status}: ${body.error?.message ?? 'request failed'}`);
+      throw Object.assign(error, { status: response.status });
+    }
+    if (body.status !== 'completed') throw new Error(`Gemini stopped: ${body.status}`);
+    const text = (body.steps ?? [])
+      .filter((step) => step.type === 'model_output')
+      .flatMap((step) => step.content ?? [])
+      .filter((part) => part.type === 'text')
+      .map((part) => part.text)
+      .join('');
+    return JSON.parse(text);
   });
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const error = new Error(`Gemini ${response.status}: ${body.error?.message ?? 'request failed'}`);
-    throw Object.assign(error, { status: response.status });
-  }
-  if (body.status !== 'completed') throw new Error(`Gemini stopped: ${body.status}`);
-  const text = (body.steps ?? [])
-    .filter((step) => step.type === 'model_output')
-    .flatMap((step) => step.content ?? [])
-    .filter((part) => part.type === 'text')
-    .map((part) => part.text)
-    .join('');
-  return toParsed(JSON.parse(text), items);
+}
+
+export async function extractGemini(apiKey, transcript, items, fetcher = fetch) {
+  const products = items.map((i) => `${i.id}: ${i.name}`).join('\n');
+  const data = await geminiJson(apiKey, {
+    system: SYSTEM,
+    input: `Purchase order lines:\n${products}\n\nTranscript:\n<transcript>\n${transcript}\n</transcript>`,
+    schema: schema(items),
+  }, fetcher);
+  return toParsed(data, items);
 }
 
 export const TRANSCRIBE_MODEL = 'gemini-3.5-transcribe';
