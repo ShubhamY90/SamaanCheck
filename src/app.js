@@ -163,14 +163,16 @@ async function understand(transcript) {
       signal: AbortSignal.timeout(65_000),
     });
     const body = await response.json();
-    if (!response.ok) throw new Error(body.error);
+    if (!response.ok) throw Object.assign(new Error(body.error), { noKey: response.status === 503 });
     return { parsed: body, engine: `Understood by ${body.provider}. Verify the counts below.` };
   } catch (error) {
     const added = discover(transcript, PO.lines);
     return {
       parsed: parseCommand(transcript, [...PO.lines, ...added]),
       added,
-      engine: `Using offline rules, not an AI model: ${error.message}`,
+      engine: error.noKey
+        ? 'Read by the built-in rules (no API key needed). Verify the counts below.'
+        : `Using offline rules, not an AI model: ${error.message}`,
     };
   }
 }

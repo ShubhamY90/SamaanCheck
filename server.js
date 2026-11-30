@@ -36,7 +36,7 @@ export function pickProvider(env = process.env) {
   if (geminiKey) {
     return { name: 'Gemini', run: (transcript) => extractGemini(geminiKey, transcript, PO.lines) };
   }
-  return { name: 'AI model', run: async () => { throw new Error('No Gemini key set'); } };
+  return { name: 'AI model', missing: true, run: async () => { throw new Error('No Gemini key set'); } };
 }
 
 // The voice agent and bill reading. Without a key the page uses its offline rules.
@@ -103,6 +103,8 @@ export function createApp(provider = pickProvider(), transcribe = pickTranscribe
       if (typeof transcript !== 'string' || !transcript.trim() || transcript.length > 4000) {
         return send(res, 400, { error: 'Transcript must be 1 to 4000 characters' });
       }
+      // Not a failure: the page reads the sentence with its own rules.
+      if (provider.missing) return send(res, 503, { error: 'No API key set' });
       try {
         return send(res, 200, { ...(await provider.run(transcript)), provider: provider.name });
       } catch (error) {
@@ -163,5 +165,5 @@ export function createApp(provider = pickProvider(), transcribe = pickTranscribe
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = Number(process.env.PORT) || 5173;
   const provider = pickProvider();
-  createApp(provider).listen(port, '127.0.0.1', () => console.log(`SamaanCheck on http://127.0.0.1:${port} using ${provider.name}`));
+  createApp(provider).listen(port, '127.0.0.1', () => console.log(`SamaanCheck on http://127.0.0.1:${port} using ${provider.missing ? 'the built-in rules (no API key needed)' : provider.name}`));
 }

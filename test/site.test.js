@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { applyHeard, command, newDraft, nextQuestion, orderRequest, parseOrderOffline } from '../src/voicebill.js';
 import { createOrder, orderBody } from '../src/site.js';
-import { createApp } from '../server.js';
+import { createApp, pickProvider } from '../server.js';
 
 test('spoken list becomes the order the site expects', () => {
   let { draft } = applyHeard(newDraft('order'), parseOrderOffline('50 taps at 80 rupees, 40 washers and wire 3 coils', null));
@@ -47,4 +47,14 @@ test('server passes an order on to the site', async (t) => {
   const post = (body) => fetch(`${app}/api/orders`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   assert.deepEqual(await (await post({ supplierName: 'A', lines: [{ name: 'x', qty: 2 }] })).json(), { poNo: 'PO-7', confirmed: false });
   assert.equal((await post({})).status, 400);
+});
+
+test('without any key the server still serves and says so', async (t) => {
+  const server = createApp(pickProvider({}), null, null).listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await new Promise((resolve) => server.once('listening', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  assert.equal((await fetch(base)).status, 200);
+  const parsed = await fetch(`${base}/api/parse`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"transcript":"50 taps"}' });
+  assert.equal(parsed.status, 503);
 });
