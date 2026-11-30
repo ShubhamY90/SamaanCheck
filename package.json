@@ -1,0 +1,9 @@
+{
+  "name": "samaancheck",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "start": "node --env-file-if-exists=.env server.js"
+  }
+}

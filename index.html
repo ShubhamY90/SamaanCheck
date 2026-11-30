@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>SamaanCheck: voice-first receiving</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="backdrop no-print" aria-hidden="true">
+    <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span>
+    <span class="grid-lines"></span>
+  </div>
+  <div class="progress no-print" aria-hidden="true"></div>
+
+  <nav class="nav glass no-print">
+    <a class="brand" href="#top"><span class="logo" aria-hidden="true"></span>SamaanCheck</a>
+    <div class="links">
+      <a href="#workspace">Workspace</a>
+      <a href="#stock">Inventory</a>
+    </div>
+    <a class="btn small" href="#workspace" data-magnetic>Start receiving</a>
+  </nav>
+
+  <header class="hero no-print" id="top">
+    <div>
+      <p class="pill"><span class="dot"></span>Hindi · English · Hinglish</p>
+      <h1 aria-label="Speak it. Verify it. Stock it.">
+        <span class="word" aria-hidden="true">Speak it.</span>
+        <span class="word" aria-hidden="true">Verify it.</span>
+        <span class="word gradient" aria-hidden="true">Stock it.</span>
+      </h1>
+      <p class="lead">Talk through a delivery while you inspect it. SamaanCheck drafts the GRN and the supplier discrepancy report, and waits for a supervisor before touching stock.</p>
+      <div class="row">
+        <a class="btn" href="#workspace" data-magnetic>Try the demo <span aria-hidden="true">→</span></a>
+        <span class="hint" id="po-info"></span>
+      </div>
+    </div>
+    <div class="showcase" aria-hidden="true">
+      <div class="glass preview" data-tilt>
+        <p class="eyebrow">Example</p>
+        <div class="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <p class="typed"><span id="typed"></span><b class="caret"></b></p>
+        <div class="chips">
+          <span class="chip">Ordered 50</span>
+          <span class="chip">Received 48</span>
+          <span class="chip warn">Short 2</span>
+          <span class="chip warn">2 cartons damaged</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="marquee no-print" aria-hidden="true">
+    <div>
+      <span>Goods Receipt Notes</span><span>Discrepancy reports</span><span>Damage photos</span><span>Invoice OCR</span><span>Supervisor approval</span><span>Inventory updates</span>
+      <span>Goods Receipt Notes</span><span>Discrepancy reports</span><span>Damage photos</span><span>Invoice OCR</span><span>Supervisor approval</span><span>Inventory updates</span>
+    </div>
+  </div>
+
+  <main id="workspace">
+    <section class="card glass no-print">
+      <h2><span class="step">1</span>Invoice</h2>
+      <label class="drop">
+        <strong>Drop in an invoice photo</strong>
+        <span>OCR needs internet</span>
+        <input type="file" id="invoice-file" accept="image/*">
+      </label>
+      <textarea id="invoice-text" rows="4" placeholder="Or type / paste invoice lines" aria-label="Invoice text"></textarea>
+      <div class="row">
+        <button id="invoice-sample" class="secondary">Use sample invoice</button>
+        <span id="invoice-status" role="status"></span>
+      </div>
+    </section>
+
+    <section class="card glass no-print" id="speak">
+      <h2><span class="step">2</span>Speak your inspection</h2>
+      <div class="micbar">
+        <div class="orb"><button id="mic" data-magnetic>🎙 Start speaking</button></div>
+        <select id="engine-voice" aria-label="Voice engine">
+          <option value="gemini">Gemini transcription</option>
+          <option value="browser">Browser voice (live)</option>
+        </select>
+        <select id="lang" aria-label="Speech language">
+          <option value="en-IN">Hinglish / English</option>
+          <option value="hi-IN">Hindi</option>
+        </select>
+        <span id="mic-status" role="status"></span>
+      </div>
+      <textarea id="transcript" rows="4" placeholder="Transcript appears here. You can also type." aria-label="Transcript"></textarea>
+      <p class="hint">Using Wispr Flow? Click in the box above and dictate with your Flow shortcut. Leave the mic button off.</p>
+      <div class="row">
+        <button id="process" data-magnetic>Check shipment</button>
+        <button id="sample" class="secondary">Use sample command</button>
+      </div>
+      <p id="engine" class="hint" role="status"></p>
+      <ul id="warnings" class="warnings"></ul>
+    </section>
+
+    <section class="card glass wide no-print" id="review" hidden>
+      <h2><span class="step">3</span>Verify the count</h2>
+      <p class="hint">Correct anything the assistant got wrong. Photos attach to that line.</p>
+      <div class="stats">
+        <div class="stat"><b id="stat-ordered">0</b><span>Ordered</span></div>
+        <div class="stat"><b id="stat-received">0</b><span>Received</span></div>
+        <div class="stat warn"><b id="stat-short">0</b><span>Short</span></div>
+        <div class="stat warn"><b id="stat-damaged">0</b><span>Damaged units</span></div>
+      </div>
+      <div class="scroll">
+        <table class="review">
+          <thead><tr><th>Item</th><th>Ordered</th><th>Invoiced</th><th>Received</th><th>Damaged units</th><th>Result</th><th>Damage photo</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <div class="row approve-bar">
+        <label>Supervisor name <input id="supervisor" autocomplete="off"></label>
+        <button id="approve" data-magnetic>Approve and update inventory</button>
+        <span id="approve-status" role="status"></span>
+      </div>
+    </section>
+
+    <section class="card glass wide" id="documents" hidden>
+      <div class="row between no-print"><h2><span class="step">4</span>Paperwork</h2><button id="print" class="secondary">Print / save PDF</button></div>
+      <div class="papers">
+        <article id="grn"></article>
+        <article id="report"></article>
+      </div>
+    </section>
+
+    <section class="card glass wide no-print" id="stock">
+      <div class="row between"><h2>Inventory</h2><button id="reset" class="secondary">Reset demo</button></div>
+      <table class="stock"><thead><tr><th>Item</th><th>In stock</th></tr></thead><tbody id="inventory"></tbody></table>
+    </section>
+  </main>
+
+  <footer class="no-print">SamaanCheck demo · made-up data</footer>
+  <canvas id="confetti" class="no-print" aria-hidden="true"></canvas>
+
+  <script type="module" src="src/app.js"></script>
+  <script type="module" src="src/fx.js"></script>
+</body>
+</html>
