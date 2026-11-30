@@ -152,34 +152,18 @@ flowchart LR
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TD
     subgraph Browser
-        direction TB
-        UI[Pages: Receiving, Agent, Bills, Prices]
-        Logic[Rules, matching, money and exports]
-        Store[(localStorage)]
-        Speech[Browser speech recognition]
-        OCR[Tesseract.js from a CDN]
-        UI --> Logic
-        Logic --> Store
-        Speech --> UI
-        OCR --> UI
+        Inputs["Speech recognition and invoice OCR"] --> UI["Pages: Receiving, Agent, Bills, Prices"]
+        UI --> Logic["Rules, matching, money, exports"]
+        Logic --> Store[("localStorage")]
     end
-    subgraph Local["Local Node server (server.js)"]
-        direction TB
-        Static[Serves an allow-list of files]
-        API[/api endpoints/]
-    end
-    Gemini[[Gemini API, optional]]
-    Site[[SamaanCheck site]]
-
-    Static --> UI
-    UI --> API
-    API -- only with a key --> Gemini
-    API -- confirmed orders --> Site
+    UI <--> Server["Local Node server: files and /api"]
+    Server -->|only with a key| Gemini["Gemini API"]
+    Server -->|confirmed orders| Site["SamaanCheck site"]
 ```
 
-There's no framework, no build step and no npm packages. Models only turn speech into words and fields. Matching quantities and working out money is ordinary code with tests.
+Invoice OCR is Tesseract.js, loaded from a CDN. There's no framework, no build step and no npm packages. Models only turn speech into words and fields. Matching quantities and working out money is ordinary code with tests.
 
 | Endpoint | Used for | Needs a key |
 | --- | --- | --- |
