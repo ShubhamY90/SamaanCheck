@@ -2,6 +2,7 @@ import { PO, SAMPLE_COMMAND, SAMPLE_INVOICE } from './data.js';
 import { startRecording } from './record.js';
 import { columns, downloadCsv, downloadPdf } from './export.js';
 import { parseCommand } from './parse.js';
+import { buildOrder, discover, invoiceExtras, newItem } from './order.js';
 import { buildRows, assess, canApprove, hasDiscrepancy, applyToInventory, parseInvoice } from './reconcile.js';
 
 const STORE = 'samaancheck-v1';
@@ -24,8 +25,14 @@ const locked = () => Boolean(state.approved);
 const shown = (n) => (Number.isInteger(n) ? String(n) : '—');
 
 function renderInventory() {
-  $('inventory').replaceChildren(...PO.lines.map((item) =>
-    el('tr', {}, el('td', {}, item.name), el('td', {}, String(state.inventory[item.id] ?? 0)))));
+  $('inventory').replaceChildren(...stockRows().map(([name, count]) =>
+    el('tr', {}, el('td', {}, name), el('td', {}, String(count)))));
+}
+
+// The demo products, then anything else that has been received.
+function stockRows() {
+  const names = { ...Object.fromEntries(PO.lines.map((l) => [l.id, l.name])), ...state.names };
+  return Object.entries(names).map(([id, name]) => [name, state.inventory[id] ?? 0]);
 }
 
 function numberCell(row, key) {
@@ -36,7 +43,7 @@ function numberCell(row, key) {
     refresh();
   });
   const cell = el('td', {}, input);
-  cell.dataset.label = key === 'damaged' ? 'Damaged units' : 'Received';
+  cell.dataset.label = { ordered: 'Ordered', damaged: 'Damaged units', received: 'Received' }[key];
   return cell;
 }
 
@@ -72,7 +79,7 @@ function renderRows() {
     };
     return el('tr', {},
       el('td', {}, row.name, ...row.notes.map((n) => el('div', { className: 'note' }, n))),
-      fact('Ordered', String(row.ordered)),
+      row.added ? numberCell(row, 'ordered') : fact('Ordered', String(row.ordered)),
       fact('Invoiced', shown(row.invoiced)),
       numberCell(row, 'received'),
       numberCell(row, 'damaged'),
@@ -123,7 +130,7 @@ function renderDocuments() {
     table(['Item', 'Ordered', 'Invoiced', 'Received', 'Damaged', 'Accepted to stock'], rows.map((r) => {
       const a = assess(r);
       const accepted = a.problems.length ? 'Pending' : String(a.accepted);
-      return [r.name, String(r.ordered), shown(r.invoiced), shown(r.received), shown(r.damaged), accepted];
+      return [r.name, shown(r.ordered), shown(r.invoiced), shown(r.received), shown(r.damaged), accepted];
     })));
 
   const bad = rows.filter(hasDiscrepancy);
@@ -159,8 +166,10 @@ async function understand(transcript) {
     if (!response.ok) throw new Error(body.error);
     return { parsed: body, engine: `Understood by ${body.provider}. Verify the counts below.` };
   } catch (error) {
+    const added = discover(transcript, PO.lines);
     return {
-      parsed: parseCommand(transcript, PO.lines),
+      parsed: parseCommand(transcript, [...PO.lines, ...added]),
+      added,
       engine: `Using offline rules, not an AI model: ${error.message}`,
     };
   }
@@ -179,14 +188,19 @@ $('process').addEventListener('click', async () => {
   $('process').disabled = true;
   $('engine').textContent = 'Understanding…';
   $('warnings').replaceChildren();
-  const { parsed, engine } = await understand(transcript);
+  const { parsed, engine, added: offlineExtras = [] } = await understand(transcript);
   $('process').disabled = false;
   $('engine').textContent = engine;
   if (load().approved) return; // approved while we were waiting
   const nothing = !Object.keys(parsed.lines).length && !parsed.restOk;
   if (nothing && !parsed.warnings.length) parsed.warnings.push('No quantities understood. Try the sample command.');
   $('warnings').replaceChildren(...parsed.warnings.map((w) => el('li', {}, w)));
-  show(buildRows(PO, parsed, parseInvoice($('invoice-text').value, PO.lines)));
+  const invoiceText = $('invoice-text').value;
+  const extras = invoiceExtras(invoiceText, PO.lines);
+  // The model names new products itself; the offline rules need them found first.
+  const spoken = parsed.newNames ? parsed.newNames.map(newItem) : offlineExtras;
+  const order = buildOrder(PO, parsed, spoken, parseInvoice(invoiceText, [...PO.lines, ...extras.map((e) => e.item)]), extras);
+  show(buildRows(order.po, parsed, order.invoiceQty));
 });
 
 $('sample').addEventListener('click', () => { $('transcript').value = SAMPLE_COMMAND; });
@@ -206,7 +220,7 @@ $('paper-pdf').addEventListener('click', () => downloadPdf(paperName(), paperwor
 $('paper-csv').addEventListener('click', () => downloadCsv(paperName(), paperwork().flatMap((doc) =>
   [...doc.heading.map((line) => [line]), ...doc.rows, []])));
 $('stock-csv').addEventListener('click', () => downloadCsv('inventory',
-  [['Item', 'In stock'], ...PO.lines.map((item) => [item.name, state.inventory[item.id] ?? 0])]));
+  [['Item', 'In stock'], ...stockRows()]));
 
 $('approve').addEventListener('click', () => {
   const stored = load();
@@ -214,6 +228,7 @@ $('approve').addEventListener('click', () => {
   else {
     state = {
       inventory: applyToInventory(stored.inventory, rows),
+      names: { ...stored.names, ...Object.fromEntries(rows.map((r) => [r.id, r.name])) },
       approved: { by: $('supervisor').value.trim(), at: Date.now(), rows },
     };
     localStorage.setItem(STORE, JSON.stringify(state));

@@ -47,7 +47,22 @@ export function normalize(text) {
     .replace(/।/g, '.');
 }
 
-const singular = (w) => w.replace(/(ches|shes|xes)$/, (m) => m.slice(0, -2)).replace(/([^s])s$/, '$1');
+export const singular = (w) => w.replace(/(ches|shes|xes)$/, (m) => m.slice(0, -2)).replace(/([^s])s$/, '$1');
+
+export const itemId = (name) => `x-${name.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean).map(singular).join('-')}`;
+
+// Words that are never part of a product's name.
+const FILLER = /^(the|a|an|of|is|are|was|were|we|i|have|has|had|only|came|arrived|out|check|there|total|qty|quantity|ke|ka|ki|ko|hue|hua|kiye|tha|thi|the|bhi|sirf|wale|wala|please|add|item|items|rupees|rupaye|price|rate|each|at|do|and|with|from|today|piece|pieces|unit|units|nag|nos|pcs)$/;
+const GRAMMAR = [CARTON, DAMAGE, SHORT, EXTRA, RECEIVED, REFERENCE, NEGATION, OK, REST, CLAUSE_END, CONJUNCTION, FILLER, /^(mein|me|main|se)$/];
+const isName = (t) => !/^\d+$/.test(t) && !(t in NUMBER_WORDS) && !GRAMMAR.some((re) => re.test(t));
+
+/** The product words of every clause that also gives a count. */
+export function productClauses(transcript) {
+  return splitClauses(transcript)
+    .filter((tokens) => numbersIn(tokens, new Set(tokens.filter(isName).map(singular))).length)
+    .map((tokens) => tokens.filter(isName))
+    .filter((words) => words.length);
+}
 
 function itemsIn(tokens, items) {
   const words = new Set(tokens.map(singular));
@@ -140,6 +155,14 @@ export function parseCommand(transcript, items) {
       else if (has(DAMAGE) || has(SHORT) || has(EXTRA)) {
         result.warnings.push(`${context.name}: "${phrase}" has no quantity.`);
       } else if (has(OK)) record.ok = true;
+      continue;
+    }
+
+    // "50 taps" and nothing else: a count of what is in front of the worker.
+    const keys = new Set(context.keywords.map(singular));
+    if (numbers.length === 1 && mentioned.length === 1
+      && tokens.every((t, i) => (i >= numbers[0].at && i <= numbers[0].end) || keys.has(singular(t)) || /^(piece|pieces|unit|units|nag)$/.test(t))) {
+      record.received = numbers[0].value;
       continue;
     }
 

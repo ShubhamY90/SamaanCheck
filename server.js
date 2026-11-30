@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { extractGemini, transcribeGemini } from './src/gemini.js';
 import { PO } from './src/data.js';
 import { understandCommand, readBill } from './src/assistant.js';
+import { createOrder, orderBody, SITE_API } from './src/site.js';
 
 // Only these files are public, so .env and server code are never served.
 const FILES = {
@@ -13,7 +14,7 @@ const FILES = {
   '/bills.html': ['bills.html', 'text/html'],
   '/prices.html': ['prices.html', 'text/html'],
   '/agent.html': ['agent.html', 'text/html'],
-  ...Object.fromEntries(['app', 'fx', 'parse', 'reconcile', 'data', 'record', 'history', 'money', 'export', 'ui', 'bills', 'prices', 'dictate', 'voicebill', 'agent']
+  ...Object.fromEntries(['app', 'fx', 'parse', 'reconcile', 'data', 'record', 'history', 'money', 'export', 'ui', 'bills', 'prices', 'dictate', 'voicebill', 'agent', 'order']
     .map((n) => [`/src/${n}.js`, [`src/${n}.js`, 'text/javascript']])),
 };
 
@@ -61,7 +62,7 @@ async function readJson(req, limit = 10_000) {
   return JSON.parse(body);
 }
 
-export function createApp(provider = pickProvider(), transcribe = pickTranscriber(), agent = pickAgent()) {
+export function createApp(provider = pickProvider(), transcribe = pickTranscriber(), agent = pickAgent(), site = process.env.SAMAAN_API || SITE_API) {
   return createServer(async (req, res) => {
     // Rejects other hostnames pointed at this machine, which could spend the API key.
     if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host ?? '')) return send(res, 403, { error: 'Forbidden' });
@@ -110,6 +111,23 @@ export function createApp(provider = pickProvider(), transcribe = pickTranscribe
       }
     }
 
+    if (req.method === 'POST' && pathname === '/api/orders') {
+      if (!req.headers['content-type']?.startsWith('application/json')) return send(res, 415, { error: 'Send JSON' });
+      let order;
+      try {
+        order = orderBody(await readJson(req, 30_000));
+      } catch {
+        order = null;
+      }
+      if (!order) return send(res, 400, { error: 'An order needs a supplier and items with quantities' });
+      try {
+        return send(res, 200, await createOrder(order, site));
+      } catch (error) {
+        console.error('Sending the order failed:', error.message);
+        return send(res, 502, { error: error.message });
+      }
+    }
+
     if (req.method === 'POST' && (pathname === '/api/agent' || pathname === '/api/read-bill')) {
       if (!req.headers['content-type']?.startsWith('application/json')) return send(res, 415, { error: 'Send JSON' });
       if (!agent) return send(res, 503, { error: 'No Gemini key set' });
@@ -121,6 +139,7 @@ export function createApp(provider = pickProvider(), transcribe = pickTranscribe
         return send(res, 400, { error: 'Invalid or too large' });
       }
       const names = reading ? body?.names : body?.items;
+      if (!reading && body && body.kind !== 'order') body.kind = 'bill';
       const valid = Array.isArray(names) && names.length <= 50 && names.every((n) => typeof n === 'string' && n.length <= 60)
         && (reading
           ? /^(image\/(jpeg|png|webp)|application\/pdf)$/.test(body.mimeType) && /^[A-Za-z0-9+/]+=*$/.test(body.data)

@@ -1,6 +1,7 @@
 // The hands-free page: listen, act, answer out loud, listen again.
 import {
-  HEADINGS, applyHeard, billFooter, command, compare, itemRows, newDraft, nextQuestion, parseOffline, summary,
+  HEADINGS, ORDER_HEADINGS, applyHeard, billFooter, command, compare, itemRows, newDraft, nextQuestion,
+  orderRequest, orderRows, parseOffline, parseOrderOffline, summary,
 } from './voicebill.js';
 import { rupees } from './money.js';
 import { columns, downloadCsv, downloadPdf } from './export.js';
@@ -11,7 +12,7 @@ const DRAFT = 'samaancheck-agent-draft';
 const speechRecognition = () => window.SpeechRecognition || window.webkitSpeechRecognition;
 
 const stored = (name, fallback) => JSON.parse(localStorage.getItem(name) ?? 'null') ?? fallback;
-let bills = stored(BILLS, []);
+let bills = stored(BILLS, []); // saved bills and sent purchase orders
 let draft = stored(DRAFT, null); // the bill being built
 let viewing = null; // a saved bill opened from the list
 let pending = null; // 'save' or 'cancel', waiting for yes or no
@@ -22,6 +23,8 @@ let busy = false;
 let camera = null;
 
 const shown = () => viewing ?? draft;
+const isOrder = (record) => record?.kind === 'order';
+const offline = (utterance) => (isOrder(draft) ? parseOrderOffline : parseOffline)(utterance, asked);
 
 function persist() {
   try {
@@ -100,31 +103,57 @@ $('talk').addEventListener('click', async () => {
 
 async function understand(utterance) {
   // A bare number answering a question needs no model, so reply at once.
-  if (asked?.item && /^(rs |rupees )?\d+(\.\d+)?( rupees)?\.?$/i.test(utterance.trim())) return parseOffline(utterance, asked);
+  if (asked?.item && /^(rs |rupees )?\d+(\.\d+)?( rupees)?\.?$/i.test(utterance.trim())) return offline(utterance);
   const question = asked?.text ?? '';
   try {
     const response = await fetch('/api/agent', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ utterance, question, items: draft.items.map((i) => i.name) }),
+      body: JSON.stringify({ utterance, question, kind: draft.kind ?? 'bill', items: draft.items.map((i) => i.name) }),
       signal: AbortSignal.timeout(65_000),
     });
     const body = await response.json();
     if (!response.ok) throw new Error(body.error);
     return body;
   } catch {
-    return parseOffline(utterance, asked);
+    return offline(utterance);
   }
 }
 
 function followUp() {
   asked = nextQuestion(draft);
-  return asked ? asked.text : 'Say save, or add another item.';
+  return asked ? asked.text : isOrder(draft) ? 'Say send, or add another item.' : 'Say save, or add another item.';
+}
+
+const today = () => new Date().toLocaleDateString('en-CA');
+
+async function sendOrder() {
+  let reply;
+  try {
+    const response = await fetch('/api/orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(orderRequest(draft)),
+      signal: AbortSignal.timeout(130_000),
+    });
+    reply = await response.json();
+    if (!response.ok) throw new Error(reply.error);
+  } catch (error) {
+    return `I could not confirm the order was sent: ${error.message}. Check the site before trying again.`;
+  }
+  const order = { ...draft, id: reply.poNo, date: today(), confirmed: reply.confirmed };
+  bills.unshift(order);
+  draft = null;
+  persist();
+  viewing = order;
+  return reply.confirmed
+    ? `Sent. The site created ${reply.poNo}.`
+    : `The site answered ${reply.poNo}, but I could not find it there afterwards. Check the site.`;
 }
 
 function saveBill() {
-  const date = new Date().toLocaleDateString('en-CA');
-  const bill = { ...draft, id: `V-${String(bills.length + 1).padStart(3, '0')}`, date };
+  const number = bills.filter((b) => !isOrder(b)).length + 1;
+  const bill = { ...draft, id: `V-${String(number).padStart(3, '0')}`, date: today() };
   bills.unshift(bill);
   draft = null;
   if (!persist()) {
@@ -138,30 +167,31 @@ function saveBill() {
 async function act(name) {
   if (name === 'stop') { await speak('Stopping.'); stopListening(); return null; }
   if (name === 'help') return 'Say create a new bill, then tell me each item: how many were promised, delivered, and the price of one. Then say save.';
-  if (name === 'new') {
-    if (draft?.items.length) return 'You already have an unsaved bill. Say save, or cancel.';
-    draft = newDraft();
+  if (name === 'new' || name === 'neworder') {
+    if (draft?.items.length) return 'You have something unsaved. Say save, or cancel.';
+    draft = newDraft(name === 'new' ? 'bill' : 'order');
     viewing = pending = null;
     asked = null;
-    return `New bill started. ${followUp()}`;
+    return `New ${name === 'new' ? 'bill' : 'purchase order'} started. ${followUp()}`;
   }
   if (name === 'all') return exportAll() ? 'Downloading all bills.' : 'There are no saved bills yet.';
-  if (!shown()) return 'There is no bill open. Say create a new bill.';
+  if (!shown()) return 'Nothing is open. Say create a new bill, or new purchase order.';
   if (name === 'read') return summary(shown());
   if (name === 'pdf') { exportPdf(); return 'Downloading the PDF.'; }
   if (name === 'csv') { exportCsv(); return 'Downloading the spreadsheet.'; }
+  if (isOrder(shown()) && ['photo', 'capture', 'upload'].includes(name)) return 'Photos go with bills, not purchase orders.';
   if (name === 'photo') return startCamera();
   if (name === 'capture') return camera ? capture() : 'The camera is not open. Say take a photo.';
   if (name === 'upload') return 'Tap Upload their bill and choose the file, or say take a photo.';
-  if (!draft) return 'This bill is already saved. Say create a new bill.';
+  if (!draft) return 'This is already saved. Say create a new bill, or new purchase order.';
   if (name === 'save') {
     const question = nextQuestion(draft);
     if (question) { asked = question; return `Not yet. ${question.text}`; }
     pending = 'save';
-    return `${summary(draft)} Shall I save it? Say yes or no.`;
+    return `${summary(draft)} ${isOrder(draft) ? 'Shall I send it to the SamaanCheck site?' : 'Shall I save it?'} Say yes or no.`;
   }
-  if (name === 'cancel') { pending = 'cancel'; return 'Discard this bill? Say yes or no.'; }
-  if (name === 'yes' && pending === 'save') { pending = null; return saveBill(); }
+  if (name === 'cancel') { pending = 'cancel'; return 'Discard it? Say yes or no.'; }
+  if (name === 'yes' && pending === 'save') { pending = null; return isOrder(draft) ? sendOrder() : saveBill(); }
   if (name === 'yes' && pending === 'cancel') {
     pending = draft = asked = null;
     stopCamera();
@@ -301,28 +331,33 @@ async function capture() {
 
 // ---- downloads ----
 
-const heading = (bill) => `Bill ${bill.id ?? 'DRAFT'} - ${bill.supplier ?? 'supplier not given'} - ${bill.date ?? 'not saved'}`;
+const heading = (bill) => `${isOrder(bill) ? 'Purchase order' : 'Bill'} ${bill.id ?? 'DRAFT'} - ${bill.supplier ?? 'supplier not given'} - ${bill.date ?? 'not saved'}`;
+const grid = (record) => (isOrder(record) ? [ORDER_HEADINGS, ...orderRows(record)] : [HEADINGS, ...itemRows(record)]);
 
 function pdfLines(bill) {
-  const rows = itemRows(bill);
   return [
     heading(bill), '',
-    ...(rows.length ? columns([HEADINGS, ...rows]) : ['No items.']), '',
-    ...billFooter(bill).map(([name, value]) => `${name}: ${value}`),
+    ...(bill.items.length ? columns(grid(bill)) : ['No items.']), '',
+    ...(isOrder(bill) ? [] : billFooter(bill).map(([name, value]) => `${name}: ${value}`)),
     ...(bill.upload ? ['', `Their bill: ${bill.upload.name}`, bill.upload.note, ...(bill.upload.problems ?? [])] : []),
   ];
 }
 
-const fileName = (bill) => bill.id ?? 'bill-DRAFT';
+const fileName = (bill) => bill.id ?? `${bill.kind ?? 'bill'}-DRAFT`;
 const exportPdf = () => downloadPdf(fileName(shown()), pdfLines(shown()));
 const exportCsv = () => downloadCsv(fileName(shown()),
-  [[heading(shown())], HEADINGS, ...itemRows(shown()), [], ...billFooter(shown())]);
+  [[heading(shown())], ...grid(shown()), ...(isOrder(shown()) ? [] : [[], ...billFooter(shown())])]);
 
 function exportAll() {
+  const saved = bills.filter((b) => !isOrder(b));
+  const orders = bills.filter(isOrder);
   if (!bills.length) return false;
-  downloadCsv('voice-bills', [
-    ['Bill', 'Date', 'Supplier', ...HEADINGS],
-    ...bills.flatMap((b) => itemRows(b).map((row) => [b.id, b.date, b.supplier, ...row])),
+  const section = (list, label, headings, rows) => (list.length
+    ? [[label, 'Date', 'Supplier', ...headings], ...list.flatMap((b) => rows(b).map((row) => [b.id, b.date, b.supplier, ...row])), []]
+    : []);
+  downloadCsv('voice-records', [
+    ...section(saved, 'Bill', HEADINGS, itemRows),
+    ...section(orders, 'Order', ORDER_HEADINGS, orderRows),
   ]);
   return true;
 }
@@ -332,7 +367,14 @@ function exportAll() {
 function render() {
   const bill = shown();
   $('current').hidden = !bill;
-  if (bill) {
+  $('their-bill').hidden = isOrder(bill);
+  if (isOrder(bill)) {
+    $('sheet').replaceChildren(
+      el('h2', {}, bill.id ? `Purchase order ${bill.id}` : 'New purchase order (not sent)'),
+      el('p', { className: 'hint' }, `${bill.supplier ?? 'Supplier not given yet'}${bill.date ? ` · sent ${bill.date}` : ''}`),
+      bill.items.length ? table(ORDER_HEADINGS, orderRows(bill)) : el('p', {}, 'No items yet.'),
+    );
+  } else if (bill) {
     const upload = bill.upload;
     const parts = [
       el('h2', {}, bill.id ? `Bill ${bill.id}` : 'New bill (not saved)'),
@@ -350,9 +392,10 @@ function render() {
     $('sheet').replaceChildren(...parts.filter(Boolean));
   }
   $('save').hidden = !draft || bill !== draft;
+  $('save').textContent = isOrder(bill) ? 'Send to site' : 'Save bill';
   $('saved').replaceChildren(bills.length
-    ? table(['Bill', 'Date', 'Supplier', 'Balance', ''], bills.map((b) => [
-        b.id, b.date, b.supplier, billFooter(b)[3][1],
+    ? table(['Number', 'Date', 'Supplier', 'Balance', ''], bills.map((b) => [
+        b.id, b.date, b.supplier, isOrder(b) ? 'Order' : billFooter(b)[3][1],
         button('Open', () => { viewing = b; stopCamera(); render(); $('current').scrollIntoView(); }),
       ]))
     : el('p', { className: 'hint' }, 'Nothing saved yet.'));
@@ -374,8 +417,11 @@ const run = async (name) => {
 };
 
 $('save').addEventListener('click', () => run('save').then(() => {
-  if (pending === 'save' && !handsFree && confirm('Save this bill?')) run('yes');
+  const question = isOrder(draft) ? 'Send this order to the SamaanCheck site? Anyone using the site can see it.' : 'Save this bill?';
+  if (pending === 'save' && !handsFree && confirm(question)) run('yes');
 }));
+$('new-bill').addEventListener('click', () => run('new'));
+$('new-order').addEventListener('click', () => run('neworder'));
 $('photo').addEventListener('click', () => run('photo'));
 $('capture').addEventListener('click', () => run('capture'));
 $('pdf').addEventListener('click', exportPdf);
@@ -385,3 +431,5 @@ $('print').addEventListener('click', () => window.print());
 
 asked = draft ? nextQuestion(draft) : null;
 render();
+// Linked from the receiving page: "No purchase order? Make one by voice".
+if (location.hash === '#order') run('neworder');

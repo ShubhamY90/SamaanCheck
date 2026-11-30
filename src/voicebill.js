@@ -2,7 +2,7 @@
 // so the model only ever turns words into the fields below. Money is in whole paise.
 import { rupees } from './money.js';
 
-export const newDraft = () => ({ supplier: null, gstPercent: 0, paid: 0, items: [], upload: null });
+export const newDraft = (kind = 'bill') => ({ kind, supplier: null, gstPercent: 0, paid: 0, items: [], upload: null });
 
 const key = (name) => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '').replace(/(es|s)$/, '');
 
@@ -30,7 +30,10 @@ export function applyHeard(draft, heard) {
     next.paid = Math.round(heard.paid * 100);
     said.push(`Already paid ${say('price', next.paid)}.`);
   }
-  for (const update of heard.items ?? []) {
+  const order = next.kind === 'order';
+  for (let update of heard.items ?? []) {
+    // On an order there is only one quantity, however it was phrased.
+    if (order) update = { ...update, promised: update.promised ?? update.delivered, delivered: null, damaged: null };
     let item = findItem(next.items, update.name);
     if (update.remove) {
       if (item) { next.items.splice(next.items.indexOf(item), 1); said.push(`Removed ${item.name}.`); }
@@ -41,11 +44,12 @@ export function applyHeard(draft, heard) {
       item = { name: update.name, promised: null, delivered: null, damaged: 0, price: null };
       next.items.push(item);
     }
+    if (update.unit) item.unit = update.unit;
     const changed = [];
     for (const [field, label] of FIELDS) {
       if (update[field] === null || update[field] === undefined) continue;
       item[field] = field === 'price' ? Math.round(update[field] * 100) : update[field];
-      changed.push(`${label} ${say(field, item[field])}`);
+      changed.push(`${order && field === 'promised' ? 'quantity' : label} ${say(field, item[field])}`);
     }
     said.push(`${item.name}: ${changed.join(', ') || 'added'}.`);
   }
@@ -55,6 +59,12 @@ export function applyHeard(draft, heard) {
 
 /** The next thing the agent needs to ask, or null when the bill is complete. */
 export function nextQuestion(draft) {
+  if (draft.kind === 'order') {
+    if (!draft.items.length) return { text: 'Tell me what to order: item, quantity, and price if you know it.' };
+    const item = draft.items.find((i) => !(i.promised > 0));
+    if (item) return { item: item.name, field: 'promised', text: `How many ${item.name}?` };
+    return draft.supplier ? null : { field: 'supplier', text: 'Who is the supplier?' };
+  }
   if (!draft.items.length) return { text: 'Tell me an item: how many were promised, how many came, and the price of one.' };
   for (const item of draft.items) {
     if (item.promised === null) return { item: item.name, field: 'promised', text: `How many ${item.name} were promised?` };
@@ -91,6 +101,10 @@ export function totals(draft) {
 
 export function summary(draft) {
   const t = totals(draft);
+  if (draft.kind === 'order') {
+    const items = draft.items.map((i) => `${i.promised} ${i.unit ?? 'pcs'} ${i.name}${i.price === null ? ', no price' : ` at ${say('price', i.price)}`}.`);
+    return [`Purchase order to ${draft.supplier ?? 'unknown supplier'}.`, ...items].join(' ');
+  }
   const items = t.lines.map((l) => `${l.name}, ${l.delivered ?? 'unknown'} of ${l.promised ?? 'unknown'} delivered`
     + `${l.damaged ? `, ${l.damaged} damaged` : ''}, at ${l.price === null ? 'unknown price' : say('price', l.price)}.`);
   const money = t.balance < 0 ? `The dealer owes you ${say('price', -t.balance)}.` : `To pay ${say('price', t.balance)}.`;
@@ -122,6 +136,21 @@ export function compare(draft, read) {
   return problems;
 }
 
+/** The request body for the site, with prices back in rupees. */
+export const orderRequest = (draft) => ({
+  supplierName: draft.supplier,
+  lines: draft.items.map((i) => ({
+    name: i.name, qty: i.promised, unit: i.unit ?? 'pcs', ...(i.price !== null && { price: i.price / 100 }),
+  })),
+});
+
+export const ORDER_HEADINGS = ['Item', 'Quantity', 'Unit', 'Rate', 'Amount'];
+
+export const orderRows = (draft) => draft.items.map((i) => [
+  i.name, i.promised ?? '', i.unit ?? 'pcs',
+  i.price === null ? '' : rupees(i.price), i.price === null ? '' : rupees((i.promised ?? 0) * i.price),
+]);
+
 export const HEADINGS = ['Item', 'Promised', 'Delivered', 'Damaged', 'Rate', 'Payable', 'Redeliver'];
 
 export const itemRows = (draft) => totals(draft).lines.map((l) => [
@@ -142,8 +171,9 @@ export function billFooter(draft) {
 
 // Short commands are matched here, so they work instantly and without a model.
 const COMMANDS = [
+  ['neworder', /^(please )?(create|make|start|add)?\s*(a |the )?(new )?purchase order$|^(create|make|start)?\s*(a )?new order$|^naya order( banao)?$/],
   ['new', /^(please )?(create|make|start|open)?\s*(a |the )?(new|naya|nayi) bill( banao| banaiye)?$|^(naya|nayi) bill banao$|^(create|make) (a )?bill$/],
-  ['save', /^(save|save (it|the bill|bill)|done|finish( the bill)?|bill banao|ho gaya)$/],
+  ['save', /^(save|save (it|the bill|bill|the order|order)|send( it| the order| order)?|order banao|done|finish( the bill)?|bill banao|ho gaya)$/],
   ['yes', /^(yes|yeah|yes save( it)?|haan|han|haanji|correct|confirm)$/],
   ['no', /^(no|nahi|nahin|wrong|not yet)$/],
   ['read', /^(read( it)?( back)?|read the bill|summary|summarise|sunao|padho)$/],
@@ -207,6 +237,28 @@ function itemFrom(text) {
       price: number(text, PRICE),
     },
   };
+}
+
+/** Order lines without a model: "50 taps, 40 washers at 5 rupees" or "tap 50 price 80". */
+export function parseOrderOffline(utterance, asked) {
+  const text = utterance.replace(/(\d),(?=\d{3}\b)/g, '$1').trim();
+  const heard = { supplier: null, gstPercent: null, paid: null, items: [], warnings: [] };
+  const supplier = text.match(/(?:supplier|dealer|from)(?: is| name is)?\s+([^\d.,]+?)(?:[.,]|$)/i);
+  if (supplier) heard.supplier = supplier[1].trim();
+  else if (asked?.field === 'supplier' && !/\d/.test(text)) heard.supplier = text.replace(/\.$/, '');
+  for (const clause of text.split(/,|\band\b|\baur\b|\.(?!\d)/i)) {
+    const price = clause.match(/(?:\bat\b|\bprice\b|\brate\b|@)\s*(?:rs\.?\s*)?(\d+(?:\.\d+)?)(?:\s*(?:rupees|each))*/i);
+    const rest = (price ? clause.replace(price[0], '') : clause).trim();
+    const found = rest.match(/^(?:add\s+|order\s+)?(\d+)\s*(kg|coils?|box(?:es)?|pcs|pieces)?\s+(\D.*)$/i)
+      ?? rest.match(/^(?:add\s+|order\s+)?(\D.*?)\s+(\d+)\s*(kg|coils?|box(?:es)?|pcs|pieces)?$/i);
+    if (!found) continue;
+    const first = /^\d/.test(found[1]);
+    const [qty, unit, name] = first ? [found[1], found[2], found[3]] : [found[2], found[3], found[1]];
+    heard.items.push({ name: name.trim(), promised: Number(qty), unit: unit ?? null, price: price ? Number(price[1]) : null });
+  }
+  if (!heard.items.length && asked?.item && /^\d+$/.test(text)) heard.items.push({ name: asked.item, promised: Number(text) });
+  if (!heard.items.length && !heard.supplier) heard.warnings.push('I did not get that. Say, for example: 50 taps at 80, 40 washers.');
+  return heard;
 }
 
 /** Fallback without a model: "switch promised 50 delivered 48 price 120", or an answer to a question. */

@@ -8,7 +8,10 @@ import { dictate } from './dictate.js';
 const PAYMENTS = 'samaancheck-payments';
 const read = (key) => JSON.parse(localStorage.getItem(key) ?? 'null');
 const edits = read(PAYMENTS) ?? {}; // { billId: { paid, prices: { itemId: paise } } }
-const names = Object.fromEntries(PO.lines.map((l) => [l.id, l.name]));
+const names = {
+  ...Object.fromEntries(PO.lines.map((l) => [l.id, l.name])),
+  ...read('samaancheck-v1')?.names,
+};
 const day = (value) => new Date(value).toLocaleDateString('en-CA'); // YYYY-MM-DD
 
 function currentBill() {
@@ -19,7 +22,7 @@ function currentBill() {
     ...CURRENT_BILL, date: day(approved.at), paid: 0,
     lines: approved.rows.map((r) => ({
       id: r.id, ordered: r.ordered, billedQty: r.invoiced ?? r.ordered, received: r.received,
-      damaged: r.damaged, billedPrice: quote.prices[r.id], assumedQty: r.invoiced == null,
+      damaged: r.damaged, billedPrice: quote.prices[r.id] ?? 0, assumedQty: r.invoiced == null,
     })),
   };
 }
@@ -50,7 +53,7 @@ const summaryRows = () => [
 
 const lineRows = (s) => [
   ['Item', 'Ordered', 'Billed qty', 'Good', 'Quoted', 'Billed rate', 'Payable', 'Redeliver'],
-  ...s.lines.map((l) => [names[l.id], l.ordered, l.billedQty, l.accepted, rupees(l.quotedPrice),
+  ...s.lines.map((l) => [names[l.id], l.ordered, l.billedQty, l.accepted, l.quoted ? rupees(l.quotedPrice) : '—',
     rupees(l.billedPrice), rupees(l.payableAmount), l.redeliver]),
 ];
 

@@ -15,7 +15,9 @@ For each item mentioned give:
 - delivered: quantity that actually arrived
 - damaged: damaged units (not cartons)
 - price: price of ONE unit in rupees
+- unit: pcs, kg, coil, box and so on, only if said
 - remove: true only if the speaker wants the item taken off
+When recording a purchase order, every quantity is "promised" (what is being ordered) and delivered stays null.
 Use null for anything not said. Never calculate or guess a number. If only a total cost or a number of cartons is said, leave the field null and add a warning.
 If the speaker corrects themselves, use the corrected value.
 supplier, gstPercent and paid (rupees already paid) are null unless said.
@@ -31,7 +33,7 @@ export const heardSchema = object({
     type: 'array',
     items: object({
       name: text, promised: nullable('integer'), delivered: nullable('integer'),
-      damaged: nullable('integer'), price: nullable('number'), remove: { type: 'boolean' },
+      damaged: nullable('integer'), price: nullable('number'), unit: nullable('string'), remove: { type: 'boolean' },
     }),
   },
   warnings: { type: 'array', items: text },
@@ -55,16 +57,17 @@ export function checkHeard(data) {
       delivered: amount(i.delivered, true),
       damaged: amount(i.damaged, true),
       price: amount(i.price),
+      unit: i.unit ? label(i.unit).slice(0, 20) : null,
       remove: i.remove === true,
     })),
     warnings: data.warnings.map(String).slice(0, 5),
   };
 }
 
-export function understandCommand(apiKey, { utterance, items, question }, fetcher) {
+export function understandCommand(apiKey, { utterance, items, question, kind }, fetcher) {
   return geminiJson(apiKey, {
     system: HEARD_SYSTEM,
-    input: `Items already on the bill: ${items.join('; ') || 'none'}\nQuestion asked: ${question || 'none'}\n\nSentence:\n<sentence>\n${utterance}\n</sentence>`,
+    input: `Recording: ${kind === 'order' ? 'a purchase order' : 'a delivery bill'}\nItems already listed: ${items.join('; ') || 'none'}\nQuestion asked: ${question || 'none'}\n\nSentence:\n<sentence>\n${utterance}\n</sentence>`,
     schema: heardSchema,
   }, fetcher).then(checkHeard);
 }

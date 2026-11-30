@@ -186,6 +186,7 @@ footer { text-align: center; color: var(--muted); font-size: 13px; padding: 0 16
 }
 
 /* Records pages */
+#their-bill[hidden] { display: none; }
 .chat { list-style: none; margin: 14px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; }
 .chat li { max-width: 80%; padding: 8px 14px; border-radius: 14px; border: 1px solid var(--line); }
 .chat li.you { align-self: flex-end; background: #fff; color: #000; }

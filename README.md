@@ -6,6 +6,8 @@ When a delivery reaches a warehouse, someone counts the boxes, checks them again
 
 From that it drafts a Goods Receipt Note (GRN) and a supplier discrepancy report. Stock only changes after a supervisor approves. Hindi, English and Hinglish all work.
 
+It isn't limited to the sample products. Say "50 taps, 40 washer" and you get a line for each. A product that isn't on the order is marked as such, and you can change its ordered quantity. If nothing you mention is on the sample order, the sample products are left out. The Bills page asks you for a rate, since there's no quotation for it.
+
 This is a demo with a made-up purchase order, not something to run a real godown on yet.
 
 ## Running it
@@ -52,6 +54,12 @@ Open **Agent** (`/agent.html`), tap **Start** once, then talk:
 
 Listening uses the browser's voice recognition, so it needs Chrome or Edge. You can type instead. Choosing a file needs a tap, because browsers don't let a page open the file picker by voice. Understanding free speech and reading bill photos need a Gemini key; without one only fixed phrasing works. Always check numbers on screen: recognition can mishear them. These bills are kept in your browser, separately from the Bills page.
 
+### Purchase orders by voice
+
+If there's no purchase order yet, say "new purchase order" (or press the button), then list what you want: "50 taps at 80 rupees, 40 washers". Name the supplier, say "send", then "yes". The app turns it into a supplier and a list of items and creates it on the SamaanCheck site (`https://samaancheck.vercel.app`, set `SAMAAN_API` to use another). No key is needed.
+
+That site is shared and has no login for creating orders, so don't put anything private in one. The app reads the order back after sending and tells you if it can't find it. The new order doesn't yet become the order on this app's Receiving page.
+
 ## Bills, prices and downloads
 
 - **Bills** (`/bills.html`): past bills and the one for your approved shipment, what's paid, what to pay or get back, what to ask the dealer to redeliver, and a message for the dealer that you can speak into, edit, remove, copy or download.
@@ -76,6 +84,8 @@ We haven't measured how accurately any of this understands real warehouse speech
 | File | What it does |
 | --- | --- |
 | `src/parse.js` | The offline rules |
+| `src/site.js` | Sending purchase orders to the shared site |
+| `src/order.js` | Products that aren't on the order |
 | `src/gemini.js` | Gemini transcription and understanding |
 | `src/extract.js` | The prompt and checks on the model's reply |
 | `src/record.js` | Microphone recording |

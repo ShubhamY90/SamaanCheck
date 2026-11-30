@@ -9,12 +9,15 @@ export const rupees = (paise) =>
  */
 export function settle(bill, quote, gstPercent) {
   const lines = bill.lines.map((l) => {
-    const quotedPrice = quote.prices[l.id];
+    const quoted = quote.prices[l.id] !== undefined;
+    // Without a quotation the billed rate is all there is to go on.
+    const quotedPrice = quote.prices[l.id] ?? l.billedPrice;
     const good = l.received - l.damaged;
     const accepted = Math.min(good, l.ordered);
     const agreedPrice = Math.min(quotedPrice, l.billedPrice);
     return {
       ...l,
+      quoted,
       quotedPrice,
       agreedPrice,
       accepted,
@@ -33,14 +36,17 @@ export function settle(bill, quote, gstPercent) {
   const payableTotal = total('payableAmount');
   const paid = bill.paid ?? 0;
   const balance = payableTotal - paid;
+  const unpriced = lines.filter((l) => !l.quoted && !l.billedPrice).map((l) => l.id);
   return {
+    unpriced,
     lines, billedTotal, payableTotal, paid, balance,
     deduction: billedTotal - payableTotal,
-    status: balance > 0 ? (paid ? 'Part paid' : 'Not paid') : balance < 0 ? 'Dealer owes you' : 'Settled',
+    status: unpriced.length ? 'Rate needed' : balance > 0 ? (paid ? 'Part paid' : 'Not paid') : balance < 0 ? 'Dealer owes you' : 'Settled',
   };
 }
 
 export function nextStep(s) {
+  if (s.unpriced?.length) return 'Enter the billed rate for every item';
   if (s.balance > 0) return `Pay ${rupees(s.balance)}`;
   if (s.balance < 0) return `Ask the dealer for ${rupees(-s.balance)} as refund or credit note`;
   return 'Nothing to pay';
@@ -56,6 +62,7 @@ export function dealerMessage(bill, s, supplier, names) {
     ...section('Damaged, please collect:', list('damagedReturn')),
     ...section('Extra units received, please advise:', list('extra')),
     ...section('Price differs from your quotation:', overpriced),
+    ...section('Please confirm the rate for:', (s.unpriced ?? []).map((id) => `- ${names[id]}`)),
   ];
   return [
     `To: ${supplier}`,
