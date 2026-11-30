@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Bills and payments · SamaanCheck</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <nav class="nav glass no-print">
+    <a class="brand" href="/"><span class="logo" aria-hidden="true"></span>SamaanCheck</a>
+    <div class="pages">
+      <a href="/">Receiving</a>
+      <a href="/bills.html" aria-current="page">Bills</a>
+      <a href="/prices.html">Prices</a>
+    </div>
+  </nav>
+  <main class="records">
+    <section class="card glass wide no-print">
+      <div class="row between"><h1 class="title">Bills &amp; payments</h1><span class="actions" id="list-actions"></span></div>
+      <p class="hint">Demo records with made-up prices. The latest bill appears after you approve a shipment on the Receiving page.</p>
+      <div id="list"></div>
+    </section>
+    <section class="card glass wide" id="detail" aria-live="polite"></section>
+  </main>
+  <script type="module" src="src/bills.js"></script>
+</body>
+</html>

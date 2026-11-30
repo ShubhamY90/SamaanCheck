@@ -9,7 +9,9 @@ import { PO } from './src/data.js';
 const FILES = {
   '/': ['index.html', 'text/html'],
   '/styles.css': ['styles.css', 'text/css'],
-  ...Object.fromEntries(['app', 'fx', 'parse', 'reconcile', 'data', 'record']
+  '/bills.html': ['bills.html', 'text/html'],
+  '/prices.html': ['prices.html', 'text/html'],
+  ...Object.fromEntries(['app', 'fx', 'parse', 'reconcile', 'data', 'record', 'history', 'money', 'export', 'ui', 'bills', 'prices']
     .map((n) => [`/src/${n}.js`, [`src/${n}.js`, 'text/javascript']])),
 };
 

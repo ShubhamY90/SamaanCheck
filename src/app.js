@@ -1,5 +1,6 @@
 import { PO, SAMPLE_COMMAND, SAMPLE_INVOICE } from './data.js';
 import { startRecording } from './record.js';
+import { columns, downloadCsv, downloadPdf } from './export.js';
 import { parseCommand } from './parse.js';
 import { buildRows, assess, canApprove, hasDiscrepancy, applyToInventory, parseInvoice } from './reconcile.js';
 
@@ -193,6 +194,20 @@ $('invoice-sample').addEventListener('click', () => { $('invoice-text').value = 
 $('supervisor').addEventListener('input', refresh);
 $('print').addEventListener('click', () => window.print());
 
+// Reads what is on screen, so downloads always match the paperwork shown.
+const paperwork = () => [...document.querySelectorAll('#grn, #report')].map((doc) => ({
+  heading: [...doc.querySelectorAll('h2, p')].map((n) => n.textContent),
+  rows: [...doc.querySelectorAll('tr')].map((tr) => [...tr.children].map((td) =>
+    (td.querySelector('img') ? 'Photo attached (see Print)' : td.textContent))),
+}));
+const paperName = () => `${PO.number}-paperwork${state.approved ? '' : '-DRAFT'}`;
+$('paper-pdf').addEventListener('click', () => downloadPdf(paperName(), paperwork().flatMap((doc) =>
+  [...doc.heading, '', ...(doc.rows.length ? columns(doc.rows) : []), '', ''])));
+$('paper-csv').addEventListener('click', () => downloadCsv(paperName(), paperwork().flatMap((doc) =>
+  [...doc.heading.map((line) => [line]), ...doc.rows, []])));
+$('stock-csv').addEventListener('click', () => downloadCsv('inventory',
+  [['Item', 'In stock'], ...PO.lines.map((item) => [item.name, state.inventory[item.id] ?? 0])]));
+
 $('approve').addEventListener('click', () => {
   const stored = load();
   if (stored.approved) state = stored; // approved in another tab: do not add stock twice
@@ -213,6 +228,7 @@ $('approve').addEventListener('click', () => {
 $('reset').addEventListener('click', () => {
   if (!confirm('Clear the demo inventory and approval?')) return;
   localStorage.removeItem(STORE);
+  localStorage.removeItem('samaancheck-payments');
   location.reload();
 });
 

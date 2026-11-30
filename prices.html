@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Quotations and price changes · SamaanCheck</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <nav class="nav glass no-print">
+    <a class="brand" href="/"><span class="logo" aria-hidden="true"></span>SamaanCheck</a>
+    <div class="pages">
+      <a href="/">Receiving</a>
+      <a href="/bills.html">Bills</a>
+      <a href="/prices.html" aria-current="page">Prices</a>
+    </div>
+  </nav>
+  <main class="records">
+    <section class="card glass wide">
+      <div class="row between"><h1 class="title">How prices changed</h1><span class="actions no-print" id="change-actions"></span></div>
+      <p class="hint">Demo quotations with made-up prices, per unit, before GST.</p>
+      <div id="changes"></div>
+    </section>
+    <section class="card glass wide">
+      <h2>Quotations</h2>
+      <div id="quotes"></div>
+    </section>
+  </main>
+  <script type="module" src="src/prices.js"></script>
+</body>
+</html>

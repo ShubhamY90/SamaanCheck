@@ -38,7 +38,15 @@ Gemini can be busy. The app tries `gemini-3.8-flash`, then `gemini-3.6-flash`, t
 4. Type a supervisor name and approve. Stock updates and the paperwork loses its DRAFT mark.
 5. Use **Print / save PDF** for the documents.
 
-**Reset demo** clears the stock and the approval.
+**Reset demo** clears the stock, the approval and any payments you entered.
+
+## Bills, prices and downloads
+
+- **Bills** (`/bills.html`): past bills and the one for your approved shipment, what's paid, what to pay or get back, what to ask the dealer to redeliver, and a message you can copy.
+- **Prices** (`/prices.html`): past quotations and how each rate changed.
+- Records download as CSV or PDF. The built-in PDF handles English text only, so use **Print** for Hindi names or damage photos.
+
+The past bills, quotations, rates and 18% GST are made up (`src/history.js`). The amount to pay assumes you pay only for good units, at the lower of the quoted and billed rate. Check that against your supplier's terms.
 
 ## What's real and what isn't
 
@@ -61,6 +69,7 @@ We haven't measured how accurately any of this understands real warehouse speech
 | `src/record.js` | Microphone recording |
 | `src/reconcile.js` | Ordered vs invoiced vs received, and what goes into stock |
 | `src/app.js` | The page |
+| `src/money.js`, `src/export.js` | Bill calculations and downloads |
 | `src/fx.js` | Animations only |
 | `server.js` | Serves the page and keeps API keys away from the browser |
 

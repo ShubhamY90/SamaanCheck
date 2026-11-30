@@ -20,6 +20,10 @@
       <a href="#workspace">Workspace</a>
       <a href="#stock">Inventory</a>
     </div>
+    <div class="pages">
+      <a href="/bills.html">Bills</a>
+      <a href="/prices.html">Prices</a>
+    </div>
     <a class="btn small" href="#workspace" data-magnetic>Start receiving</a>
   </nav>
 
@@ -121,7 +125,7 @@
     </section>
 
     <section class="card glass wide" id="documents" hidden>
-      <div class="row between no-print"><h2><span class="step">4</span>Paperwork</h2><button id="print" class="secondary">Print / save PDF</button></div>
+      <div class="row between no-print"><h2><span class="step">4</span>Paperwork</h2><span class="actions"><button id="paper-pdf">Download PDF</button><button id="paper-csv" class="secondary">Download CSV</button><button id="print" class="secondary">Print</button></span></div>
       <div class="papers">
         <article id="grn"></article>
         <article id="report"></article>
@@ -129,7 +133,7 @@
     </section>
 
     <section class="card glass wide no-print" id="stock">
-      <div class="row between"><h2>Inventory</h2><button id="reset" class="secondary">Reset demo</button></div>
+      <div class="row between"><h2>Inventory</h2><span class="actions"><button id="stock-csv" class="secondary">Download CSV</button><button id="reset" class="secondary">Reset demo</button></span></div>
       <table class="stock"><thead><tr><th>Item</th><th>In stock</th></tr></thead><tbody id="inventory"></tbody></table>
     </section>
   </main>
