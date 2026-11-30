@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { toParsed } from '../src/extract.js';
 import { createApp, pickProvider } from '../server.js';
-import { extractGemini } from '../src/gemini.js';
+import { extractGemini, transcribeGemini } from '../src/gemini.js';
 import { encodeWav } from '../src/record.js';
 import { buildRows } from '../src/reconcile.js';
 import { PO } from '../src/data.js';
@@ -93,4 +93,17 @@ test('recording is a valid WAV and the transcribe endpoint checks input', async 
   });
   assert.equal((await (await post(wav.toString('base64'))).json()).text, '48 mile');
   assert.equal((await post('not audio')).status, 400);
+});
+
+test('a Gemini voice limit reaches the page as 429', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const limited = async () => ({ ok: false, status: 429, json: async () => ({}) });
+  const server = createApp({ name: 'Test' }, (audio) => transcribeGemini('k', audio, [], limited)).listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await new Promise((resolve) => server.once('listening', resolve));
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/transcribe`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ audio: Buffer.from(encodeWav(new Float32Array(4))).toString('base64') }),
+  });
+  assert.equal(response.status, 429);
 });

@@ -42,7 +42,7 @@ Gemini can be busy. The app tries `gemini-3.8-flash`, then `gemini-3.6-flash`, t
 
 ## What's real and what isn't
 
-- **Voice** is transcribed by `gemini-3.5-transcribe` when a Gemini key is set: record, press Stop, and the text appears. The recording goes to Google. You can switch to Chrome's built-in live recognition in the dropdown, which also needs internet and also sends audio to Google. Recordings stop at two minutes.
+- **Voice** is transcribed by `gemini-3.5-transcribe` when a Gemini key is set: record, press Stop, and the text appears. The recording goes to Google. You can switch to Chrome's built-in live recognition in the dropdown, which also needs internet and also sends audio to Google. If Gemini's limit is hit, the page switches to browser voice and asks you to say it again. Recordings stop at two minutes.
 - **Wispr Flow** also works: with its desktop app running, click in the transcript box and dictate with your Flow shortcut instead of using the mic button. This is plain dictation, not an API integration.
 - **Invoice photos** are read by Tesseract.js, loaded from a CDN. English only, and it struggles with anything but simple layouts.
 - **The purchase order** is hard-coded in `src/data.js`.

@@ -67,7 +67,10 @@ export async function transcribeGemini(apiKey, wavBase64, vocabulary, fetcher = 
     signal: AbortSignal.timeout(45_000),
   });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(`Gemini ${response.status}: ${body.error?.message ?? 'request failed'}`);
+  if (!response.ok) {
+    const error = new Error(`Gemini ${response.status}: ${body.error?.message ?? 'request failed'}`);
+    throw Object.assign(error, { status: response.status });
+  }
   if (body.status !== 'completed') throw new Error(`Gemini stopped: ${body.status}`);
   return (body.steps ?? [])
     .filter((step) => step.type === 'model_output')

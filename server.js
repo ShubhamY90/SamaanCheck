@@ -71,6 +71,8 @@ export function createApp(provider = pickProvider(), transcribe = pickTranscribe
         return send(res, 200, { text: await transcribe(audio) });
       } catch (error) {
         console.error('Transcription failed:', error.message);
+        // Passed through so the page can switch to browser voice.
+        if (error.status === 429) return send(res, 429, { error: 'Gemini voice limit reached' });
         return send(res, 502, { error: 'Transcription failed (see server log)' });
       }
     }

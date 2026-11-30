@@ -283,6 +283,15 @@ async function recordForGemini() {
       signal: AbortSignal.timeout(60_000),
     });
     const body = await response.json();
+    if (response.status === 429) {
+      // The recording cannot be replayed into browser recognition, so ask for it again.
+      $('engine-voice').value = 'browser';
+      showVoiceOptions();
+      $('mic-status').textContent = Recognition
+        ? `${body.error}. Switched to browser voice: press Start speaking and say it again.`
+        : `${body.error}. Browser voice is not available here, so please type it.`;
+      return;
+    }
     if (!response.ok) throw new Error(body.error);
     $('transcript').value = [$('transcript').value.trim(), body.text].filter(Boolean).join(' ');
     $('mic-status').textContent = body.text ? 'Check the text, then press Check shipment.' : 'No speech heard.';
