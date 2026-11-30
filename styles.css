@@ -186,6 +186,8 @@ footer { text-align: center; color: var(--muted); font-size: 13px; padding: 0 16
 }
 
 /* Records pages */
+.message { font: 13px/1.6 ui-monospace, Menlo, monospace; }
+.print-only { display: none; }
 .pages { display: flex; gap: 6px; margin-left: auto; }
 .pages a { padding: 6px 12px; border-radius: 99px; color: var(--muted); }
 .pages a:hover { color: var(--ink); }
@@ -198,6 +200,7 @@ footer { text-align: center; color: var(--muted); font-size: 13px; padding: 0 16
 .picked { font-weight: 700; }
 .stats.money b { font-size: 21px; white-space: nowrap; }
 .records td { white-space: nowrap; }
+.records input[type=number] { width: 112px; }
 @media (max-width: 860px) { .stats.money .stat { padding: 12px 10px; } .stats.money b { font-size: 16px; } }
 .next { font-size: 22px; font-weight: 700; margin: 8px 0; }
 .sub { margin-top: 24px; }
@@ -213,6 +216,8 @@ pre { white-space: pre-wrap; font: 13px/1.6 ui-monospace, Menlo, monospace; bord
 }
 @media print {
   pre { background: none; border-color: #ccc; }
+  .print-only { display: block; }
+  .print-only:empty { display: none; }
   input { border: 0; color: #111; background: none; padding: 0; }
   .stat { background: none; border-color: #ccc; }
   .stat span, .hint { color: #444; }

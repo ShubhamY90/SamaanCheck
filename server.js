@@ -11,7 +11,7 @@ const FILES = {
   '/styles.css': ['styles.css', 'text/css'],
   '/bills.html': ['bills.html', 'text/html'],
   '/prices.html': ['prices.html', 'text/html'],
-  ...Object.fromEntries(['app', 'fx', 'parse', 'reconcile', 'data', 'record', 'history', 'money', 'export', 'ui', 'bills', 'prices']
+  ...Object.fromEntries(['app', 'fx', 'parse', 'reconcile', 'data', 'record', 'history', 'money', 'export', 'ui', 'bills', 'prices', 'dictate']
     .map((n) => [`/src/${n}.js`, [`src/${n}.js`, 'text/javascript']])),
 };
 

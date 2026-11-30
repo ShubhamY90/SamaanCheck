@@ -42,7 +42,7 @@ Gemini can be busy. The app tries `gemini-3.8-flash`, then `gemini-3.6-flash`, t
 
 ## Bills, prices and downloads
 
-- **Bills** (`/bills.html`): past bills and the one for your approved shipment, what's paid, what to pay or get back, what to ask the dealer to redeliver, and a message you can copy.
+- **Bills** (`/bills.html`): past bills and the one for your approved shipment, what's paid, what to pay or get back, what to ask the dealer to redeliver, and a message for the dealer that you can speak into, edit, remove, copy or download.
 - **Prices** (`/prices.html`): past quotations and how each rate changed.
 - Records download as CSV or PDF. The built-in PDF handles English text only, so use **Print** for Hindi names or damage photos.
 

@@ -3,6 +3,7 @@ import { PAST_BILLS, CURRENT_BILL, QUOTES, GST_PERCENT } from './history.js';
 import { settle, nextStep, dealerMessage, rupees } from './money.js';
 import { columns, downloadCsv, downloadPdf, downloadText } from './export.js';
 import { $, el, table, button } from './ui.js';
+import { dictate } from './dictate.js';
 
 const PAYMENTS = 'samaancheck-payments';
 const read = (key) => JSON.parse(localStorage.getItem(key) ?? 'null');
@@ -64,6 +65,76 @@ const billLines = (bill, s) => [
   `Next step: ${nextStep(s)}`,
 ];
 
+let voice = null; // { billId, stop } while listening or transcribing
+let voiceNote = '';
+
+async function toggleSpeak(billId, currentText) {
+  if (voice) return voice.stop?.();
+  voice = { billId };
+  voiceNote = 'Starting microphone…';
+  render();
+  try {
+    const session = await dictate();
+    voice.stop = () => {
+      voiceNote = 'Writing it down…';
+      voice.stop = null;
+      session.stop();
+      render();
+    };
+    voiceNote = `Listening (${session.engine}). Press Stop when done.`;
+    render();
+    const said = (await session.text).trim();
+    voiceNote = said ? 'Added. Check it before sending.' : 'No speech heard.';
+    if (said) {
+      // Keep anything typed while we were listening.
+      const base = edits[billId]?.message ?? currentText;
+      save(billId, { message: [base.trimEnd(), said].filter(Boolean).join('\n\n') });
+    }
+  } catch (error) {
+    voiceNote = error.name === 'NotAllowedError' ? 'Microphone permission was refused.' : error.message;
+  } finally {
+    voice = null;
+    render();
+  }
+}
+
+function messageSection(bill, standard) {
+  const saved = edits[bill.id]?.message; // undefined: standard text; '': removed
+  const box = el('textarea', { rows: 14, value: saved ?? standard, className: 'message no-print' });
+  box.setAttribute('aria-label', 'Message for the dealer');
+  const printed = el('pre', { className: 'print-only' }, box.value);
+  box.addEventListener('input', () => {
+    edits[bill.id] = { ...edits[bill.id], message: box.value };
+    localStorage.setItem(PAYMENTS, JSON.stringify(edits));
+    printed.textContent = box.value;
+  });
+  const note = el('span', { role: 'status' }, voiceNote);
+  const mine = voice?.billId === bill.id;
+  const speak = button(mine ? (voice.stop ? '■ Stop' : 'Please wait…') : '🎙 Speak', () => toggleSpeak(bill.id, box.value), '');
+  speak.disabled = Boolean(voice) && !(mine && voice.stop);
+  return [
+    el('h2', { className: 'sub' }, 'Message for the dealer'),
+    el('p', { className: 'hint no-print' }, saved === undefined
+      ? 'Speak to add your own words, or edit the text.'
+      : 'You changed this message, so its amounts no longer update. Use "Standard message" to rebuild it.'),
+    box,
+    printed,
+    el('div', { className: 'row no-print' },
+      speak,
+      button('Remove message', () => { voiceNote = ''; save(bill.id, { message: '' }); }),
+      button('Standard message', () => { voiceNote = ''; save(bill.id, { message: undefined }); }),
+      button('Copy message', async () => {
+        try { await navigator.clipboard.writeText(box.value); note.textContent = 'Copied.'; }
+        catch { note.textContent = 'Could not copy. Download it instead.'; }
+      }),
+      button('Download message', () => {
+        if (box.value.trim()) downloadText(`${bill.id}-message`, box.value);
+        else note.textContent = 'The message is empty.';
+      }),
+      note),
+  ];
+}
+
 // A money input in rupees that saves paise when changed.
 function money(label, paise, onSave) {
   const input = el('input', { type: 'number', min: '0', step: '0.01', value: (paise / 100).toFixed(2) });
@@ -78,8 +149,6 @@ function money(label, paise, onSave) {
 
 function renderDetail(bill) {
   const s = result(bill);
-  const message = dealerMessage(bill, s, PO.supplier, names);
-  const copied = el('span', { role: 'status' });
   const stat = (label, value) => el('div', { className: 'stat' }, el('b', {}, value), el('span', {}, label));
 
   const parts = [
@@ -104,15 +173,7 @@ function renderDetail(bill) {
       button('Download PDF', () => downloadPdf(bill.id, billLines(bill, s)), ''),
       button('Download CSV', () => downloadCsv(bill.id, [...lineRows(s), [], ...billLines(bill, s).slice(-5).map((l) => [l])])),
       button('Print', () => window.print())),
-    el('h2', { className: 'sub' }, 'Message for the dealer'),
-    el('pre', {}, message),
-    el('div', { className: 'row no-print' },
-      button('Copy message', async () => {
-        try { await navigator.clipboard.writeText(message); copied.textContent = 'Copied.'; }
-        catch { copied.textContent = 'Could not copy. Download it instead.'; }
-      }),
-      button('Download message', () => downloadText(`${bill.id}-message`, message)),
-      copied),
+    ...messageSection(bill, dealerMessage(bill, s, PO.supplier, names)),
   ];
   $('detail').replaceChildren(...parts.filter(Boolean));
 }
@@ -128,6 +189,6 @@ $('list-actions').append(
   button('All bills CSV', () => downloadCsv('bills', summaryRows())),
   button('All bills PDF', () => downloadPdf('bills', ['SamaanCheck - Bills (demo data)', '', ...columns(summaryRows())])),
 );
-addEventListener('hashchange', render);
+addEventListener('hashchange', () => { voiceNote = ''; voice?.stop?.(); render(); });
 addEventListener('storage', () => location.reload());
 render();
